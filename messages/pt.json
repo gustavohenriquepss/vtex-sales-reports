@@ -1,0 +1,23 @@
+{
+  "admin/sales-reports.navigation.label": "Relatórios de Vendas",
+  "admin/sales-reports.title": "Relatórios de Vendas",
+  "admin/sales-reports.subtitle": "Relatórios simples e confiáveis sobre os pedidos da sua loja.",
+  "admin/sales-reports.tab.sales": "Vendas por período",
+  "admin/sales-reports.tab.customers": "Novos vs. recorrentes",
+  "admin/sales-reports.tab.products": "Top produtos (Curva ABC)",
+  "admin/sales-reports.tab.promotions": "Efetividade de promoções",
+  "admin/sales-reports.filter.period": "Período",
+  "admin/sales-reports.filter.status-mode": "Recorte de vendas",
+  "admin/sales-reports.filter.status-mode.bruto": "Bruto (pagamento aprovado, inclui cancelados depois)",
+  "admin/sales-reports.filter.status-mode.liquido": "Líquido (bruto menos cancelados)",
+  "admin/sales-reports.filter.status-mode.todos": "Todos os status",
+  "admin/sales-reports.filter.grain": "Agrupar por",
+  "admin/sales-reports.filter.grain.day": "Dia",
+  "admin/sales-reports.filter.grain.week": "Semana",
+  "admin/sales-reports.filter.grain.month": "Mês",
+  "admin/sales-reports.action.generate": "Gerar relatório",
+  "admin/sales-reports.action.export-csv": "Exportar CSV",
+  "admin/sales-reports.empty": "Nenhum pedido encontrado no período selecionado.",
+  "admin/sales-reports.loading": "Buscando pedidos…",
+  "admin/sales-reports.error": "Não foi possível gerar o relatório. Tente novamente."
+}

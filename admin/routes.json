@@ -1,0 +1,6 @@
+{
+  "admin.app.sales-reports": {
+    "component": "Reports",
+    "path": "/admin/app/sales-reports"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "admin/sales-reports.navigation.label": "Sales Reports",
+  "admin/sales-reports.title": "Sales Reports",
+  "admin/sales-reports.subtitle": "Simple, reliable reports over your store's orders.",
+  "admin/sales-reports.tab.sales": "Sales by period",
+  "admin/sales-reports.tab.customers": "New vs. returning",
+  "admin/sales-reports.tab.products": "Top products (ABC curve)",
+  "admin/sales-reports.tab.promotions": "Promotion effectiveness",
+  "admin/sales-reports.filter.period": "Period",
+  "admin/sales-reports.filter.status-mode": "Sales scope",
+  "admin/sales-reports.filter.status-mode.bruto": "Gross (payment approved, incl. later cancellations)",
+  "admin/sales-reports.filter.status-mode.liquido": "Net (gross minus canceled)",
+  "admin/sales-reports.filter.status-mode.todos": "All statuses",
+  "admin/sales-reports.filter.grain": "Group by",
+  "admin/sales-reports.filter.grain.day": "Day",
+  "admin/sales-reports.filter.grain.week": "Week",
+  "admin/sales-reports.filter.grain.month": "Month",
+  "admin/sales-reports.action.generate": "Generate report",
+  "admin/sales-reports.action.export-csv": "Export CSV",
+  "admin/sales-reports.empty": "No orders found in the selected period.",
+  "admin/sales-reports.loading": "Fetching orders…",
+  "admin/sales-reports.error": "Could not generate the report. Please try again."
+}

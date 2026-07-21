@@ -1,0 +1,12 @@
+{
+  "name": "vtex.sales-reports",
+  "private": true,
+  "dependencies": {
+    "react": "^16.14.0",
+    "react-intl": "^5.25.1"
+  },
+  "devDependencies": {
+    "@types/react": "^16.14.60",
+    "typescript": "^3.9.10"
+  }
+}

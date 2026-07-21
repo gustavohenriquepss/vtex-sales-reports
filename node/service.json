@@ -1,0 +1,26 @@
+{
+  "memory": 256,
+  "ttl": 10,
+  "timeout": 60,
+  "minReplicas": 2,
+  "maxReplicas": 4,
+  "workers": 1,
+  "routes": {
+    "salesByPeriod": {
+      "path": "/_v/sales-reports/sales-by-period",
+      "public": true
+    },
+    "newVsReturning": {
+      "path": "/_v/sales-reports/new-vs-returning",
+      "public": true
+    },
+    "topProducts": {
+      "path": "/_v/sales-reports/top-products",
+      "public": true
+    },
+    "promotions": {
+      "path": "/_v/sales-reports/promotions",
+      "public": true
+    }
+  }
+}
