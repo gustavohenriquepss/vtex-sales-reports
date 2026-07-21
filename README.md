@@ -118,11 +118,18 @@ agregação não importa nada além de módulos internos, então não precisa de
 
 ```bash
 cd node
+# roda os 4 relatórios sobre pedidos sintéticos e imprime o resultado (sem VTEX)
+npm run demo      # = node --import ./register-ts.mjs demo.ts
 # testes da lógica de agregação (sem rede, fixtures 100% sintéticas)
 npm test          # = node --import ./register-ts.mjs --test
 # type-check (esse sim precisa das typings: npm install antes)
 npm install && npm run typecheck
 ```
+
+> **Rodar o app inteiro** (a tela no Admin) exige um workspace VTEX — o builder
+> IO não tem servidor local, o código roda na infra da VTEX via `vtex link`
+> (ver [Instalação](#instalação-caminho-open-source)). O `npm run demo` acima
+> existe justamente para provar o motor de relatórios sem precisar de conta VTEX.
 
 Um pequeno resolve hook (`ts-resolve.mjs`, ~15 linhas, só `node:module`)
 permite que o runner nativo siga os imports sem extensão dos fontes — que

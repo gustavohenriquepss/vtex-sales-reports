@@ -7,7 +7,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./register-ts.mjs --test"
+    "test": "node --import ./register-ts.mjs --test",
+    "demo": "node --import ./register-ts.mjs demo.ts"
   },
   "dependencies": {
     "@vtex/api": "6.48.0"

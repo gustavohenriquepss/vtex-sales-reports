@@ -2,6 +2,29 @@
 
 Registro honesto do desenvolvimento do app. Atualizado a cada etapa relevante.
 
+## 2026-07-21 — "Dá pra rodar?" — demo executável do motor
+
+Pergunta do usuário: dá pra rodar a aplicação?
+
+### Resposta verificada
+
+- **App completo: não roda fora da VTEX** — por design da plataforma. Confirmado
+  contra `which vtex/node/npm` (nada instalado no PATH do sistema) e contra a
+  referência da skill: builder IO não tem servidor local; o `vtex link` sobe o
+  código para um workspace na nuvem que injeta auth/roteamento/Orders API. Sem
+  Toolbelt e sem login (passos que só o usuário faz), não há como levantar o
+  admin app nem a UI.
+- **Motor de relatórios: roda sem VTEX** — e provei rodando. Criei `node/demo.ts`
+  que alimenta o pipeline real (`filterByStatusMode` -> os 4 relatórios) com
+  pedidos sintéticos e imprime a saída. Rodado com o Node embarcado:
+  faturamento R$ 950 (recorte líquido remove o cancelado e o pendente), curva
+  ABC fechando em 100% com camiseta P+M somadas por productId, recompra 50%,
+  desconto total R$ 130 (= R$ 1.130 bruta − R$ 1.000 líquida). Números conferidos
+  à mão, todos batem.
+- Virou `npm run demo` (adicionado ao package.json), documentado no README.
+  Para um repo de vitrine, é o "veja funcionando em um comando, sem conta VTEX".
+- `tsc --noEmit` segue limpo com `demo.ts` incluído.
+
 ## 2026-07-21 — Migração dos testes para o runner nativo do Node
 
 Pedido: reescrever os testes de lógica pura (data layer + 4 relatórios) usando
