@@ -2,6 +2,59 @@
 
 Registro honesto do desenvolvimento do app. Atualizado a cada etapa relevante.
 
+## 2026-07-21 — Migração dos testes para o runner nativo do Node
+
+Pedido: reescrever os testes de lógica pura (data layer + 4 relatórios) usando
+o **test runner nativo do Node** (`node:test`), com mock da Orders API para
+rodar sem VTEX.
+
+### ✅ Deu certo
+
+- **41/41 testes verdes no `node --test`** (verificado, exit 0), cobrindo os
+  casos-limite pedidos: período com >3.000 pedidos (dataset de 4.500 recuperado
+  inteiro via fatiamento recursivo, mesmo com o mock cortando na página 30),
+  mix de status cancelado/pendente (recorte líquido remove os dois e preserva
+  status customizado desconhecido) e virada de dia no fuso de Brasília (venda de
+  01h UTC caindo no dia anterior).
+- **Zero dependência de teste.** A migração eliminou o vitest (313 pacotes) e,
+  com ele, toda a fricção de `npm install` documentada abaixo na sessão inicial
+  (bloqueio de dep git no npm 12, conflito de peer do react-intl). A lógica de
+  agregação não importa nada além de módulos internos, então `npm test` agora
+  roda sem `npm install` nenhum.
+- **Mock da Orders API preservado e melhorado.** `FakeListOrdersClient` parseia
+  `f_creationDate`/`page`/`per_page` e replica o teto de 30 páginas da API real;
+  `FakeGetOrderClient` conta chamadas em voo para provar que a concorrência do
+  enriquecimento respeita o limite.
+
+### ❌ Deu errado / correções no caminho (todas por resultado real de tool)
+
+- **Imports de tipo quebram sob type stripping do Node.** `import { HttpClient }`
+  (uma interface) vira import de runtime porque o Node não faz análise
+  cross-file para saber que é tipo — e o módulo não exporta nada com esse nome
+  (tipos são apagados). Erro real: *"does not provide an export named
+  'HttpClient'"*. Afetava os testes **e** o próprio `reports.ts` (importava
+  `OrderSummary` como valor). Corrigido com o modificador `import { type X }`
+  (TS padrão, seguro para o build da VTEX). De quebra, removi um import morto de
+  `STATUS_PRESETS` em `reports.ts` (verifiquei com grep que era não-usado).
+- **Imports sem extensão não resolvem no runner nativo.** Os fontes usam
+  `from './ordersDataLayer'` (estilo bundler, para o builder da VTEX), mas o
+  resolvedor ESM do Node exige extensão. Provei o problema num sandbox antes de
+  mexer no repo. **Não** adicionei `.ts` aos imports dos fontes — isso quebraria
+  o build da VTEX (emite JS; exige `allowImportingTsExtensions`). Solução: um
+  resolve hook nativo (`ts-resolve.mjs`, só `node:module`) que tenta `.ts` no
+  fallback. Zero dependência externa.
+- **`test-setup.mjs` foi executado como suíte de teste.** O runner nativo
+  auto-descobre arquivos que casam com `test-*`. Renomeado para `register-ts.mjs`.
+- **Lockfile do node ficou obsoleto** ao remover o vitest (referenciava 34
+  entradas dele) — `npm ci` falharia. Removido do tracking (regenerável;
+  os testes não precisam mais de lock nenhum).
+
+### ⚠️ Nota de ambiente honesta
+
+- O warning "Reparsing as ES module" aparece porque o Node carrega os `.ts`
+  (contexto CommonJS do builder) como ESM. É cosmético e não afeta runtime; não
+  suprimi para não esconder outros warnings. Some quando/se o app adotar ESM.
+
 ## 2026-07-21 — Publicação no GitHub
 
 ### ✅ Deu certo

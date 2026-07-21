@@ -1,14 +1,16 @@
 /**
  * Testes do ordersDataLayer — lógica pura + fakes de HttpClient.
+ * Runner: nativo do Node (`node:test` + `node:assert`), sem dependências.
  * Todos os dados são sintéticos (emails @example.com, ids fictícios).
  */
-import { describe, expect, it } from 'vitest'
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
 
 import {
-  HttpClient,
-  ListOrdersResponse,
-  OrderItem,
-  OrderSummary,
+  type HttpClient,
+  type ListOrdersResponse,
+  type OrderItem,
+  type OrderSummary,
   dayKeyInTz,
   enrichWithItems,
   fetchOrdersInRange,
@@ -55,8 +57,9 @@ const MAX_PAGES = 30 // teto real da List Orders
  */
 class FakeListOrdersClient implements HttpClient {
   public calls: Array<{ path: string; params: Record<string, string | number> }> = []
+  private dataset: OrderSummary[]
 
-  constructor(private dataset: OrderSummary[]) {
+  constructor(dataset: OrderSummary[]) {
     // a API devolve ordenado por creationDate quando pedimos orderBy asc
     this.dataset = [...dataset].sort((a, b) =>
       a.creationDate.localeCompare(b.creationDate)
@@ -90,9 +93,7 @@ class FakeListOrdersClient implements HttpClient {
 
     // Teto da API real: páginas além da 30ª não existem pra este filtro.
     const list =
-      page > MAX_PAGES
-        ? []
-        : filtered.slice((page - 1) * perPage, page * perPage)
+      page > MAX_PAGES ? [] : filtered.slice((page - 1) * perPage, page * perPage)
 
     const body: ListOrdersResponse = {
       list,
@@ -107,14 +108,14 @@ class FakeListOrdersClient implements HttpClient {
 // ============================================================================
 
 describe('toReais', () => {
-  it('converte centavos pra reais: 14990 -> 149.9 (bug nº 1 do domínio)', () => {
-    expect(toReais(14990)).toBe(149.9)
+  test('converte centavos pra reais: 14990 -> 149.9 (bug nº 1 do domínio)', () => {
+    assert.equal(toReais(14990), 149.9)
   })
 
-  it('casos de borda: 0, 1 centavo e valores redondos', () => {
-    expect(toReais(0)).toBe(0)
-    expect(toReais(1)).toBe(0.01)
-    expect(toReais(10000)).toBe(100)
+  test('casos de borda: 0, 1 centavo e valores redondos', () => {
+    assert.equal(toReais(0), 0)
+    assert.equal(toReais(1), 0.01)
+    assert.equal(toReais(10000), 100)
   })
 })
 
@@ -123,21 +124,21 @@ describe('toReais', () => {
 // ============================================================================
 
 describe('dayKeyInTz', () => {
-  it('venda às 23h30 UTC do dia 15 cai no dia 15 em America/Sao_Paulo (20h30 local)', () => {
-    expect(dayKeyInTz('2026-01-15T23:30:00Z')).toBe('2026-01-15')
+  test('venda às 23h30 UTC do dia 15 cai no dia 15 em America/Sao_Paulo (20h30 local)', () => {
+    assert.equal(dayKeyInTz('2026-01-15T23:30:00Z'), '2026-01-15')
   })
 
-  it('venda à 01h UTC do dia 16 cai no dia 15 local (22h em BRT, UTC-3)', () => {
-    expect(dayKeyInTz('2026-01-16T01:00:00Z')).toBe('2026-01-15')
+  test('venda à 01h UTC do dia 16 cai no dia 15 local (22h em BRT, UTC-3)', () => {
+    assert.equal(dayKeyInTz('2026-01-16T01:00:00Z'), '2026-01-15')
   })
 
-  it('venda às 03h UTC do dia 16 já é dia 16 local (00h BRT)', () => {
-    expect(dayKeyInTz('2026-01-16T03:00:00Z')).toBe('2026-01-16')
+  test('venda às 03h UTC do dia 16 já é dia 16 local (00h BRT)', () => {
+    assert.equal(dayKeyInTz('2026-01-16T03:00:00Z'), '2026-01-16')
   })
 
-  it('respeita o timezone passado explicitamente', () => {
+  test('respeita o timezone passado explicitamente', () => {
     // 01h UTC ainda é dia 15 em SP, mas já é dia 16 em UTC
-    expect(dayKeyInTz('2026-01-16T01:00:00Z', 'UTC')).toBe('2026-01-16')
+    assert.equal(dayKeyInTz('2026-01-16T01:00:00Z', 'UTC'), '2026-01-16')
   })
 })
 
@@ -155,31 +156,31 @@ describe('filterByStatusMode', () => {
 
   const ids = (orders: OrderSummary[]) => orders.map((o) => o.orderId).sort()
 
-  it('liquido remove canceled E payment-pending mas MANTÉM status customizado desconhecido', () => {
+  test('liquido remove canceled E payment-pending mas MANTÉM status customizado desconhecido', () => {
     const out = filterByStatusMode(mix, { statusMode: 'liquido' })
-    expect(ids(out)).toEqual(['a', 'd'])
+    assert.deepEqual(ids(out), ['a', 'd'])
   })
 
-  it('liquido é o default quando statusMode não é informado', () => {
-    expect(ids(filterByStatusMode(mix))).toEqual(['a', 'd'])
+  test('liquido é o default quando statusMode não é informado', () => {
+    assert.deepEqual(ids(filterByStatusMode(mix)), ['a', 'd'])
   })
 
-  it('bruto mantém canceled mas remove payment-pending', () => {
+  test('bruto mantém canceled mas remove payment-pending', () => {
     const out = filterByStatusMode(mix, { statusMode: 'bruto' })
-    expect(ids(out)).toEqual(['a', 'b', 'd'])
+    assert.deepEqual(ids(out), ['a', 'b', 'd'])
   })
 
-  it('todos mantém tudo', () => {
+  test('todos mantém tudo', () => {
     const out = filterByStatusMode(mix, { statusMode: 'todos' })
-    expect(ids(out)).toEqual(['a', 'b', 'c', 'd'])
+    assert.deepEqual(ids(out), ['a', 'b', 'c', 'd'])
   })
 
-  it("custom com ['invoiced'] mantém só invoiced", () => {
+  test("custom com ['invoiced'] mantém só invoiced", () => {
     const out = filterByStatusMode(mix, {
       statusMode: 'custom',
       customStatuses: ['invoiced'],
     })
-    expect(ids(out)).toEqual(['a'])
+    assert.deepEqual(ids(out), ['a'])
   })
 })
 
@@ -191,20 +192,21 @@ describe('fetchOrdersInRange', () => {
   const start = new Date('2026-01-01T00:00:00.000Z')
   const end = new Date('2026-01-31T00:00:00.000Z')
 
-  it('com <=3000 pedidos no intervalo, traz todos sem fatiar', async () => {
+  test('com <=3000 pedidos no intervalo, traz todos sem fatiar', async () => {
     const dataset = makeDataset(250, start, end)
     const http = new FakeListOrdersClient(dataset)
 
     const out = await fetchOrdersInRange(http, start, end, { statusMode: 'todos' })
 
-    expect(out).toHaveLength(250)
-    expect(new Set(out.map((o) => o.orderId)).size).toBe(250)
-    expect(out.map((o) => o.orderId).sort()).toEqual(
+    assert.equal(out.length, 250)
+    assert.equal(new Set(out.map((o) => o.orderId)).size, 250)
+    assert.deepEqual(
+      out.map((o) => o.orderId).sort(),
       dataset.map((o) => o.orderId).sort()
     )
   })
 
-  it('com >3000 pedidos (4500), o fatiamento recursivo recupera TODOS sem duplicatas', async () => {
+  test('com >3000 pedidos (4500), o fatiamento recursivo recupera TODOS sem duplicatas', async () => {
     const dataset = makeDataset(4500, start, end)
     const http = new FakeListOrdersClient(dataset)
 
@@ -212,26 +214,29 @@ describe('fetchOrdersInRange', () => {
 
     const gotIds = out.map((o) => o.orderId)
     // sem duplicatas
-    expect(new Set(gotIds).size).toBe(gotIds.length)
+    assert.equal(new Set(gotIds).size, gotIds.length)
     // todos os 4500 recuperados, apesar do teto de 30 páginas por filtro
-    expect(gotIds.sort()).toEqual(dataset.map((o) => o.orderId).sort())
+    assert.deepEqual(gotIds.sort(), dataset.map((o) => o.orderId).sort())
   })
 
-  it('nenhuma chamada individual pede página além da 30ª', async () => {
+  test('nenhuma chamada individual pede página além da 30ª', async () => {
     const dataset = makeDataset(4500, start, end)
     const http = new FakeListOrdersClient(dataset)
 
     await fetchOrdersInRange(http, start, end, { statusMode: 'todos' })
 
     for (const call of http.calls) {
-      expect(Number(call.params.page)).toBeLessThanOrEqual(MAX_PAGES)
+      assert.ok(
+        Number(call.params.page) <= MAX_PAGES,
+        `pediu página ${call.params.page} (> ${MAX_PAGES})`
+      )
     }
   })
 
-  it('intervalo com 0 pedidos retorna []', async () => {
+  test('intervalo com 0 pedidos retorna []', async () => {
     const http = new FakeListOrdersClient([])
     const out = await fetchOrdersInRange(http, start, end, { statusMode: 'todos' })
-    expect(out).toEqual([])
+    assert.deepEqual(out, [])
   })
 })
 
@@ -244,8 +249,11 @@ class FakeGetOrderClient implements HttpClient {
   public inFlight = 0
   public maxInFlight = 0
   public callCount = 0
+  private itemsByOrderId: Map<string, OrderItem[]>
 
-  constructor(private itemsByOrderId: Map<string, OrderItem[]>) {}
+  constructor(itemsByOrderId: Map<string, OrderItem[]>) {
+    this.itemsByOrderId = itemsByOrderId
+  }
 
   async get<T>(path: string, _params: Record<string, string | number>): Promise<T> {
     const m = path.match(/^\/api\/oms\/pvt\/orders\/(.+)$/)
@@ -286,43 +294,43 @@ describe('enrichWithItems', () => {
     return { orders, http: new FakeGetOrderClient(itemsByOrderId) }
   }
 
-  it('preenche items de todos os pedidos com os itens do respectivo orderId', async () => {
+  test('preenche items de todos os pedidos com os itens do respectivo orderId', async () => {
     const { orders, http } = setup(10)
 
     const out = await enrichWithItems(http, orders, { enrichConcurrency: 3 })
 
-    expect(out).toHaveLength(10)
+    assert.equal(out.length, 10)
     for (const o of out) {
-      expect(o.items).toBeDefined()
-      expect(o.items).toHaveLength(1)
-      expect(o.items![0].id).toBe(`sku-${o.orderId.replace('ord-', '')}`)
+      assert.ok(o.items !== undefined)
+      assert.equal(o.items!.length, 1)
+      assert.equal(o.items![0].id, `sku-${o.orderId.replace('ord-', '')}`)
     }
-    expect(http.callCount).toBe(10)
+    assert.equal(http.callCount, 10)
   })
 
-  it('nunca excede a concorrência configurada', async () => {
+  test('nunca excede a concorrência configurada', async () => {
     const { orders, http } = setup(13)
 
     await enrichWithItems(http, orders, { enrichConcurrency: 3 })
 
-    expect(http.maxInFlight).toBeLessThanOrEqual(3)
+    assert.ok(http.maxInFlight <= 3, `maxInFlight foi ${http.maxInFlight}`)
     // sanidade: o batching de fato paraleliza (não é serial)
-    expect(http.maxInFlight).toBeGreaterThan(1)
+    assert.ok(http.maxInFlight > 1, 'esperava paralelismo, rodou serial')
   })
 
-  it('usa concorrência default (4) quando não configurada', async () => {
+  test('usa concorrência default (4) quando não configurada', async () => {
     const { orders, http } = setup(9)
 
     await enrichWithItems(http, orders)
 
-    expect(http.maxInFlight).toBeLessThanOrEqual(4)
+    assert.ok(http.maxInFlight <= 4, `maxInFlight foi ${http.maxInFlight}`)
   })
 
-  it('não muta os pedidos de entrada', async () => {
+  test('não muta os pedidos de entrada', async () => {
     const { orders, http } = setup(2)
 
     await enrichWithItems(http, orders, { enrichConcurrency: 2 })
 
-    for (const o of orders) expect(o.items).toBeUndefined()
+    for (const o of orders) assert.equal(o.items, undefined)
   })
 })

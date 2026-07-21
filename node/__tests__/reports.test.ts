@@ -1,10 +1,12 @@
 /**
  * Testes dos 4 relatórios (reports.ts) — agregação pura, sem rede.
+ * Runner: nativo do Node (`node:test` + `node:assert`), sem dependências.
  * Todos os dados são sintéticos (emails @example.com, ids fictícios).
  */
-import { describe, expect, it } from 'vitest'
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
 
-import { OrderItem, OrderSummary } from '../ordersDataLayer'
+import { type OrderItem, type OrderSummary } from '../ordersDataLayer'
 import {
   newVsReturning,
   promoEffectiveness,
@@ -63,42 +65,42 @@ describe('salesByPeriod', () => {
 
   const report = salesByPeriod(orders, 'day')
 
-  it('converte centavos pra reais no total: 14990+5010+10000 centavos = R$ 300', () => {
-    expect(report.totalFaturamento).toBe(300)
-    expect(report.totalPedidos).toBe(3)
+  test('converte centavos pra reais no total: 14990+5010+10000 centavos = R$ 300', () => {
+    assert.equal(report.totalFaturamento, 300)
+    assert.equal(report.totalPedidos, 3)
   })
 
-  it('ticket médio geral correto (300 / 3 pedidos = 100)', () => {
-    expect(report.ticketMedioGeral).toBe(100)
+  test('ticket médio geral correto (300 / 3 pedidos = 100)', () => {
+    assert.equal(report.ticketMedioGeral, 100)
   })
 
-  it('bucketing diário no fuso BRT: pedido à 01h UTC do dia 16 conta no dia 15', () => {
-    expect(report.linhas).toEqual([
+  test('bucketing diário no fuso BRT: pedido à 01h UTC do dia 16 conta no dia 15', () => {
+    assert.deepEqual(report.linhas, [
       { bucket: '2026-01-15', faturamento: 200, pedidos: 2, ticketMedio: 100 },
       { bucket: '2026-01-16', faturamento: 100, pedidos: 1, ticketMedio: 100 },
     ])
   })
 
-  it('agrega por paymentNames (ordenado por faturamento desc)', () => {
-    expect(report.porPagamento).toEqual([
+  test('agrega por paymentNames (ordenado por faturamento desc)', () => {
+    assert.deepEqual(report.porPagamento, [
       { metodo: 'Visa', faturamento: 249.9, pedidos: 2 },
       { metodo: 'Pix', faturamento: 50.1, pedidos: 1 },
     ])
   })
 
-  it('agrega por sellerNames (ordenado por faturamento desc)', () => {
-    expect(report.porSeller).toEqual([
+  test('agrega por sellerNames (ordenado por faturamento desc)', () => {
+    assert.deepEqual(report.porSeller, [
       { seller: 'loja-principal', faturamento: 200, pedidos: 2 },
       { seller: 'seller-parceiro', faturamento: 100, pedidos: 1 },
     ])
   })
 
-  it('conjunto vazio não explode e zera tudo', () => {
+  test('conjunto vazio não explode e zera tudo', () => {
     const empty = salesByPeriod([], 'day')
-    expect(empty.totalFaturamento).toBe(0)
-    expect(empty.totalPedidos).toBe(0)
-    expect(empty.ticketMedioGeral).toBe(0)
-    expect(empty.linhas).toEqual([])
+    assert.equal(empty.totalFaturamento, 0)
+    assert.equal(empty.totalPedidos, 0)
+    assert.equal(empty.ticketMedioGeral, 0)
+    assert.deepEqual(empty.linhas, [])
   })
 })
 
@@ -154,47 +156,45 @@ describe('topProductsABC', () => {
 
   const rows = topProductsABC(orders)
 
-  it('agrega dois skus (P e M) do MESMO productId numa linha só', () => {
-    expect(rows).toHaveLength(3)
+  test('agrega dois skus (P e M) do MESMO productId numa linha só', () => {
+    assert.equal(rows.length, 3)
     const camiseta = rows.find((r) => r.productId === 'prod-camiseta')!
-    expect(camiseta.receita).toBe(800) // 40000*1/100 + 40000*1/100
-    expect(camiseta.quantidade).toBe(2)
-    expect(camiseta.pedidos).toBe(2) // apareceu em o1 e o2
+    assert.equal(camiseta.receita, 800) // 40000*1/100 + 40000*1/100
+    assert.equal(camiseta.quantidade, 2)
+    assert.equal(camiseta.pedidos, 2) // apareceu em o1 e o2
   })
 
-  it('receita = price × quantity ÷ 100', () => {
+  test('receita = price × quantity ÷ 100', () => {
     const calca = rows.find((r) => r.productId === 'prod-calca')!
-    expect(calca.receita).toBe(150) // 7500 * 2 / 100
+    assert.equal(calca.receita, 150) // 7500 * 2 / 100
     const meia = rows.find((r) => r.productId === 'prod-meia')!
-    expect(meia.receita).toBe(50) // 2500 * 2 / 100
+    assert.equal(meia.receita, 50) // 2500 * 2 / 100
   })
 
-  it('ordena por receita desc', () => {
-    expect(rows.map((r) => r.productId)).toEqual([
+  test('ordena por receita desc', () => {
+    assert.deepEqual(rows.map((r) => r.productId), [
       'prod-camiseta',
       'prod-calca',
       'prod-meia',
     ])
     for (let i = 1; i < rows.length; i++) {
-      expect(rows[i].receita).toBeLessThanOrEqual(rows[i - 1].receita)
+      assert.ok(rows[i].receita <= rows[i - 1].receita)
     }
   })
 
-  it('percentualAcumulado é crescente e fecha em 100', () => {
-    expect(rows.map((r) => r.percentualAcumulado)).toEqual([80, 95, 100])
+  test('percentualAcumulado é crescente e fecha em 100', () => {
+    assert.deepEqual(rows.map((r) => r.percentualAcumulado), [80, 95, 100])
     for (let i = 1; i < rows.length; i++) {
-      expect(rows[i].percentualAcumulado).toBeGreaterThan(
-        rows[i - 1].percentualAcumulado
-      )
+      assert.ok(rows[i].percentualAcumulado > rows[i - 1].percentualAcumulado)
     }
   })
 
-  it('classes ABC corretas: A até 80%, B até 95%, C o resto', () => {
-    expect(rows.map((r) => r.classe)).toEqual(['A', 'B', 'C'])
+  test('classes ABC corretas: A até 80%, B até 95%, C o resto', () => {
+    assert.deepEqual(rows.map((r) => r.classe), ['A', 'B', 'C'])
   })
 
-  it('sem pedidos retorna []', () => {
-    expect(topProductsABC([])).toEqual([])
+  test('sem pedidos retorna []', () => {
+    assert.deepEqual(topProductsABC([]), [])
   })
 })
 
@@ -219,24 +219,24 @@ describe('newVsReturning', () => {
 
   const report = newVsReturning(orders)
 
-  it('classifica 2 novos e 1 recorrente, ignorando pedido sem email', () => {
-    expect(report.novos).toBe(2)
-    expect(report.recorrentes).toBe(1)
+  test('classifica 2 novos e 1 recorrente, ignorando pedido sem email', () => {
+    assert.equal(report.novos, 2)
+    assert.equal(report.recorrentes, 1)
   })
 
-  it('taxaRecompra = 1/3 = 33.33%', () => {
-    expect(report.taxaRecompra).toBe(33.33)
+  test('taxaRecompra = 1/3 = 33.33%', () => {
+    assert.equal(report.taxaRecompra, 33.33)
   })
 
-  it('aviso menciona a janela de ~24 meses da API', () => {
-    expect(report.aviso).toContain('24 meses')
+  test('aviso menciona a janela de ~24 meses da API', () => {
+    assert.ok(report.aviso.includes('24 meses'))
   })
 
-  it('sem pedidos: tudo zero, sem divisão por zero', () => {
+  test('sem pedidos: tudo zero, sem divisão por zero', () => {
     const empty = newVsReturning([])
-    expect(empty.novos).toBe(0)
-    expect(empty.recorrentes).toBe(0)
-    expect(empty.taxaRecompra).toBe(0)
+    assert.equal(empty.novos, 0)
+    assert.equal(empty.recorrentes, 0)
+    assert.equal(empty.taxaRecompra, 0)
   })
 })
 
@@ -273,26 +273,26 @@ describe('promoEffectiveness', () => {
 
   const report = promoEffectiveness(orders)
 
-  it('desconto correto: (listPrice − price) × qty ÷ 100', () => {
-    expect(report.descontoTotal).toBe(100)
+  test('desconto correto: (listPrice − price) × qty ÷ 100', () => {
+    assert.equal(report.descontoTotal, 100)
   })
 
-  it('receita bruta soma listPrice (ou price quando ausente); líquida soma price', () => {
+  test('receita bruta soma listPrice (ou price quando ausente); líquida soma price', () => {
     // bruta: 20000*2/100 + 10000*1/100 = 400 + 100 = 500
-    expect(report.receitaBrutaSemDesconto).toBe(500)
+    assert.equal(report.receitaBrutaSemDesconto, 500)
     // líquida: 15000*2/100 + 10000*1/100 = 300 + 100 = 400
-    expect(report.receitaLiquida).toBe(400)
+    assert.equal(report.receitaLiquida, 400)
   })
 
-  it('pedidosComDesconto conta só pedidos com desconto real', () => {
-    expect(report.pedidosComDesconto).toBe(1)
+  test('pedidosComDesconto conta só pedidos com desconto real', () => {
+    assert.equal(report.pedidosComDesconto, 1)
   })
 
-  it('percentualDescontoMedio = desconto/bruta = 100/500 = 20%', () => {
-    expect(report.percentualDescontoMedio).toBe(20)
+  test('percentualDescontoMedio = desconto/bruta = 100/500 = 20%', () => {
+    assert.equal(report.percentualDescontoMedio, 20)
   })
 
-  it('item com listPrice igual ao price não conta como desconto', () => {
+  test('item com listPrice igual ao price não conta como desconto', () => {
     const semPromo = promoEffectiveness([
       makeOrder({
         orderId: 'o9',
@@ -301,17 +301,17 @@ describe('promoEffectiveness', () => {
         ],
       }),
     ])
-    expect(semPromo.pedidosComDesconto).toBe(0)
-    expect(semPromo.descontoTotal).toBe(0)
-    expect(semPromo.percentualDescontoMedio).toBe(0)
+    assert.equal(semPromo.pedidosComDesconto, 0)
+    assert.equal(semPromo.descontoTotal, 0)
+    assert.equal(semPromo.percentualDescontoMedio, 0)
   })
 
-  it('sem pedidos: zera tudo sem divisão por zero', () => {
+  test('sem pedidos: zera tudo sem divisão por zero', () => {
     const empty = promoEffectiveness([])
-    expect(empty.pedidosComDesconto).toBe(0)
-    expect(empty.receitaBrutaSemDesconto).toBe(0)
-    expect(empty.receitaLiquida).toBe(0)
-    expect(empty.descontoTotal).toBe(0)
-    expect(empty.percentualDescontoMedio).toBe(0)
+    assert.equal(empty.pedidosComDesconto, 0)
+    assert.equal(empty.receitaBrutaSemDesconto, 0)
+    assert.equal(empty.receitaLiquida, 0)
+    assert.equal(empty.descontoTotal, 0)
+    assert.equal(empty.percentualDescontoMedio, 0)
   })
 })

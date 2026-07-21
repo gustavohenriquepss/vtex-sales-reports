@@ -111,12 +111,22 @@ enriquecem via Get Order com concorrência 4 para respeitar rate limits.
 
 ## Desenvolvimento
 
+Os testes rodam no **test runner nativo do Node** (`node:test`) direto sobre os
+fontes `.ts`, sem transpilar e **sem dependência externa** — a lógica de
+agregação não importa nada além de módulos internos, então não precisa de
+`npm install` para testar. Requer Node ≥ 22.18 (execução nativa de TypeScript).
+
 ```bash
-# testes da lógica de agregação (sem rede, fixtures sintéticas)
-cd node && npm install && npm test
-# type-check
-npm run typecheck
+cd node
+# testes da lógica de agregação (sem rede, fixtures 100% sintéticas)
+npm test          # = node --import ./register-ts.mjs --test
+# type-check (esse sim precisa das typings: npm install antes)
+npm install && npm run typecheck
 ```
+
+Um pequeno resolve hook (`ts-resolve.mjs`, ~15 linhas, só `node:module`)
+permite que o runner nativo siga os imports sem extensão dos fontes — que
+existem porque quem os compila em produção é o builder da VTEX, não o Node.
 
 ## Privacidade
 

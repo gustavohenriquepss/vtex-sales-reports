@@ -21,10 +21,9 @@
  */
 
 import {
-  OrderSummary,
+  type OrderSummary,
   toReais,
   dayKeyInTz,
-  STATUS_PRESETS,
 } from './ordersDataLayer'
 
 type Grain = 'day' | 'week' | 'month'
