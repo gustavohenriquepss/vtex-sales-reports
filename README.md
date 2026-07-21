@@ -58,7 +58,7 @@ Pré-requisitos: [VTEX Toolbelt](https://developers.vtex.com/docs/guides/vtex-io
 e uma conta VTEX com acesso de admin.
 
 ```bash
-git clone https://github.com/<seu-usuario>/vtex-sales-reports
+git clone https://github.com/gustavohenriquepss/vtex-sales-reports
 cd vtex-sales-reports
 # 1. Troque "vendor" no manifest.json pelo nome da SUA conta VTEX
 # 2. Faça login e crie um workspace
