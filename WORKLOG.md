@@ -2,6 +2,27 @@
 
 Registro honesto do desenvolvimento do app. Atualizado a cada etapa relevante.
 
+## 2026-07-21 — Publicação no GitHub
+
+### ✅ Deu certo
+
+- **Repo público no ar:** https://github.com/gustavohenriquepss/vtex-sales-reports
+  (criado via API do GitHub, HTTP 201). 39 arquivos rastreados, zero
+  `node_modules` no histórico (verificado com `git ls-files | grep -c
+  node_modules` = 0). Branch `main` sincronizada com o remoto.
+- Autenticação resolvida pelo Git Credential Manager já configurado na máquina
+  (HTTPS), sem precisar gerar chave SSH nem instalar o `gh` CLI (nenhum dos dois
+  estava presente).
+
+### ❌ Deu errado / correções no caminho
+
+- **`POST /user/repos` com `-d` inline falhou (HTTP 400, "Problems parsing
+  JSON").** Acentos no payload via `curl -d` no shell do Windows corromperam o
+  JSON. Solução: gravar o corpo (sem acentos) em arquivo e enviar com
+  `--data-binary @arquivo`.
+- **`git push` estourou o timeout de 2 min** na primeira tentativa (empacotar o
+  primeiro commit demorou). Reexecutado em background: exit 0.
+
 ## 2026-07-21 — Sessão inicial
 
 ### ✅ Deu certo
