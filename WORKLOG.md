@@ -2,6 +2,28 @@
 
 Registro honesto do desenvolvimento do app. Atualizado a cada etapa relevante.
 
+## 2026-07-21 — Correção de nomenclatura + CLI instalada
+
+### ✅ Deu certo
+
+- **"VTEX Toolbelt" foi renomeada para "VTEX IO CLI"** (apontado pelo usuário).
+  Corrigido no README e aqui. A própria URL da doc que já linkávamos
+  (`.../vtex-io-documentation-vtex-io-cli-install`) confirma a renomeação — o
+  link estava certo, só o nome exibido estava desatualizado.
+- **CLI instalada na máquina**: `vtex/4.4.0 win32-x64 node-v20.16.0`, em
+  `C:\Program Files\vtex\bin\vtex.cmd` (instalador standalone, traz Node 20
+  embutido). Verificado rodando `--version`.
+
+### ⚠️ Pendências para o `vtex link`
+
+- `vtex whoami` responde "Log in by running vtex login" — **sem login ainda**.
+  Autenticação é interativa e envolve credenciais: passo exclusivo do usuário.
+- `manifest.json` segue com o vendor placeholder `yourvtexaccount`. Assim que
+  houver login, dá pra ler a conta via `vtex whoami` e preencher sem chutar.
+- Nota de ambiente: os shells da sessão pegaram o PATH antes da instalação e não
+  enxergam `vtex`; por isso as chamadas usam o caminho completo. Em terminal
+  novo do usuário, `vtex` funciona direto.
+
 ## 2026-07-21 — "Dá pra rodar?" — demo executável do motor
 
 Pergunta do usuário: dá pra rodar a aplicação?
@@ -12,8 +34,8 @@ Pergunta do usuário: dá pra rodar a aplicação?
   contra `which vtex/node/npm` (nada instalado no PATH do sistema) e contra a
   referência da skill: builder IO não tem servidor local; o `vtex link` sobe o
   código para um workspace na nuvem que injeta auth/roteamento/Orders API. Sem
-  Toolbelt e sem login (passos que só o usuário faz), não há como levantar o
-  admin app nem a UI.
+  a VTEX IO CLI e sem login (passos que só o usuário faz), não há como levantar
+  o admin app nem a UI.
 - **Motor de relatórios: roda sem VTEX** — e provei rodando. Criei `node/demo.ts`
   que alimenta o pipeline real (`filterByStatusMode` -> os 4 relatórios) com
   pedidos sintéticos e imprime a saída. Rodado com o Node embarcado:

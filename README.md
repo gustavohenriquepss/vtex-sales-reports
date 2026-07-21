@@ -54,7 +54,7 @@ números:
 
 ## Instalação (caminho open-source)
 
-Pré-requisitos: [VTEX Toolbelt](https://developers.vtex.com/docs/guides/vtex-io-documentation-vtex-io-cli-install)
+Pré-requisitos: [VTEX IO CLI](https://developers.vtex.com/docs/guides/vtex-io-documentation-vtex-io-cli-install)
 e uma conta VTEX com acesso de admin.
 
 ```bash
