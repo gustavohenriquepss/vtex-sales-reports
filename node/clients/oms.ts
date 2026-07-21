@@ -1,15 +1,19 @@
 import { InstanceOptions, IOContext, JanusClient } from '@vtex/api'
 
-import { HttpClient } from '../ordersDataLayer'
+import { type HttpClient } from '../adapters/vtex'
 
 /**
- * Cliente da Orders/OMS API via Janus (roteia pro host da própria conta).
+ * Transporte HTTP da Orders API dentro do runtime VTEX IO.
  *
- * Auth: repassa o token do usuário admin logado (VtexIdclientAutCookie).
- * O usuário precisa do recurso "OMS - View order" (ou Orders Full Access) —
- * o mesmo que já enxerga a tela de pedidos do Admin.
+ * Esta classe é a ÚNICA parte do backend que sabe que estamos rodando dentro da
+ * VTEX: ela implementa o seam `HttpClient` do adapter. Um serviço standalone
+ * trocaria isto por um cliente axios com appKey/appToken e reusaria o adapter e
+ * o core inteiros, sem alterar uma linha de lógica.
+ *
+ * Auth: repassa o token do usuário admin logado. O usuário precisa do recurso
+ * "OMS - View order" (ou Orders Full Access).
  */
-export class OMS extends JanusClient {
+export class OMS extends JanusClient implements HttpClient {
   constructor(ctx: IOContext, options?: InstanceOptions) {
     super(ctx, {
       ...options,
@@ -20,12 +24,7 @@ export class OMS extends JanusClient {
     })
   }
 
-  public rawGet<T>(path: string, params: Record<string, string | number>): Promise<T> {
+  public get<T>(path: string, params: Record<string, string | number>): Promise<T> {
     return this.http.get<T>(path, { params, metric: 'oms-get' })
-  }
-
-  /** Adaptador no formato que o ordersDataLayer espera. */
-  public asHttpClient(): HttpClient {
-    return { get: (path, params) => this.rawGet(path, params) }
   }
 }

@@ -2,6 +2,67 @@
 
 Registro honesto do desenvolvimento do app. Atualizado a cada etapa relevante.
 
+## 2026-07-21 — Refactor: core agnóstico + PlatformAdapter
+
+Decisão de produto: preparar o terreno para (a) rodar como serviço standalone e
+(b) eventualmente atender outras plataformas, sem quebrar o app VTEX IO atual.
+
+### Restrições que guiaram o desenho
+
+- **O contrato HTTP das rotas não mudou** — `react/` ficou intocado e o app IO
+  continua funcionando. Blast radius contido de propósito.
+- **`core/` mora dentro de `node/`, não na raiz.** O builder node da VTEX
+  processa a própria pasta; um import para `../core` provavelmente sairia do
+  escopo do build. Como não dá pra validar isso sem `vtex link`, escolhi o
+  caminho que não arrisca o app. A fronteira é lógica (zero imports de
+  plataforma no core), não física.
+
+### ✅ Deu certo
+
+- **Verificação final: `tsc --noEmit` limpo e 106 testes verdes** (38 do
+  contrato do core, 29 dos relatórios portados, 39 do adapter VTEX).
+- **A prova mais forte veio do demo**: rodando o pipeline completo (cru VTEX →
+  mapper → core), os números saíram **idênticos** aos de antes do refactor —
+  R$ 950 de faturamento, ABC fechando 80/95/100, recompra 50%, desconto R$ 130.
+  Comportamento preservado, não só compilando.
+- **A fronteira de fato segura**: o demo agora mostra um pedido com status
+  customizado (`aguardando-conferencia-fiscal`) virando `paid` no mapper — a
+  regra de exclusão sobrevive à canonicalização.
+- Paralelizar em dois subagents com o contrato do core escrito **antes**
+  funcionou de novo: zero conflito de arquivo, e ambos entregaram verdes.
+
+### ❌ Deu errado / achados no caminho
+
+- **Cometi o erro que eu mesmo tinha documentado**: importei tipos sem o
+  modificador `type` em `core/scope.ts` e `core/adapter.ts`, e quebrou em
+  runtime sob type stripping. Pego pelos testes que escrevi para o próprio
+  contrato.
+- **O resolve hook não cobria imports de diretório.** `./core` (que significa
+  `./core/index.ts`) estourava `ERR_MODULE_NOT_FOUND`. O `tsc` passou (resolve
+  nativamente) e os testes também (importam arquivos específicos) — **só o demo
+  pegou**. Vale como lição: teste verde não substitui rodar a coisa. Hook
+  ajustado para tentar `.ts` e depois `/index.ts`.
+- **Parameter properties do TypeScript quebram sob type stripping.**
+  `constructor(private readonly http: HttpClient)` estoura
+  `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` — o modo strip-only não gera as
+  atribuições implícitas. Usar campo explícito + atribuição no construtor.
+- Passar um **diretório** como argumento do `--test` faz o Node tentar importá-lo
+  como módulo (`ERR_UNSUPPORTED_DIR_IMPORT`). Só `--test` sem argumento faz
+  auto-descoberta.
+
+### ⚠️ Mudanças de comportamento assumidas (não são regressões)
+
+- **Seller passou de N-para-1.** O legado iterava `sellerNames[]` e creditava o
+  faturamento **inteiro** do pedido a cada seller — dupla contagem em pedido
+  marketplace. O canônico tem um `sellerName`. Ambos são aproximações; o certo
+  seria atribuição por item. Fica registrado como limitação conhecida.
+- **Desconto de 1 centavo agora conta.** O legado usava `> 0.01` como guarda
+  contra ruído de float; somando inteiros, o ruído não existe mais.
+- **Precisão**: somar em inteiro e converter no fim pode diferir do legado no
+  último centavo em conjuntos com dízima. O valor novo é o correto.
+- `statusMode=custom` foi removido da API: o recorte agora é canônico e vale
+  igual para qualquer adapter. A UI já não expunha essa opção.
+
 ## 2026-07-21 — Correção de nomenclatura + CLI instalada
 
 ### ✅ Deu certo

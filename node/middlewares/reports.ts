@@ -1,42 +1,50 @@
+/**
+ * Handlers das 4 rotas de relatório.
+ * -----------------------------------------------------------------------------
+ * A partir daqui a VTEX quase desaparece: o handler monta um `PlatformAdapter`,
+ * pede os pedidos do intervalo, aplica o recorte de vendas e chama a agregação
+ * do core. Trocar de plataforma é trocar a linha que instancia o adapter.
+ * -----------------------------------------------------------------------------
+ */
+import { VtexAdapter } from '../adapters/vtex'
 import {
-  enrichWithItems,
-  fetchOrdersInRange,
-  filterByStatusMode,
-  FetchOptions,
-  OrderSummary,
-  StatusMode,
-} from '../ordersDataLayer'
-import {
+  type CanonicalOrder,
+  type DateRange,
+  type Grain,
+  type PlatformAdapter,
+  type SalesScope,
+  DEFAULT_TIMEZONE,
+  filterByScope,
   newVsReturning,
   promoEffectiveness,
   salesByPeriod,
   topProductsABC,
-} from '../reports'
-import { AppContext } from '../types'
+} from '../core'
+import { type AppContext } from '../types'
 
 /**
- * Teto de segurança pros relatórios que precisam de Get Order (um request por
- * pedido). Acima disso a resposta avisa e pede um período menor — melhor que
- * martelar a OMS API e derrubar o Admin com 429.
+ * Teto dos relatórios que precisam de detalhe de item (uma request por pedido).
+ * Acima disso a resposta avisa e pede um período menor — melhor que martelar a
+ * API e arriscar 429, que na VTEX chega a derrubar o Admin.
+ *
+ * É a limitação que um serviço standalone com banco próprio eliminaria, fazendo
+ * sync incremental em vez de buscar item a item a cada consulta.
  */
 const ENRICH_CAP = 2000
 
-type Grain = 'day' | 'week' | 'month'
-
 interface ReportParams {
-  start: Date
-  end: Date
+  range: DateRange
   grain: Grain
-  options: FetchOptions
+  scope: SalesScope
+  timezone: string
 }
 
-/** Valida e normaliza a query string comum a todos os relatórios. */
+/** Valida e normaliza a query string comum a todas as rotas. */
 function parseParams(ctx: AppContext): ReportParams | null {
   const query = ctx.query as Record<string, string | undefined>
-  const { from, to } = query
 
-  const start = from ? new Date(from) : null
-  const end = to ? new Date(to) : null
+  const start = query.from ? new Date(query.from) : null
+  const end = query.to ? new Date(query.to) : null
 
   if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) {
     ctx.status = 400
@@ -44,10 +52,12 @@ function parseParams(ctx: AppContext): ReportParams | null {
     return null
   }
 
-  const statusMode = (query.statusMode || 'liquido') as StatusMode
-  if (!['bruto', 'liquido', 'todos', 'custom'].includes(statusMode)) {
+  // 'custom' foi removido junto com o filtro por lista de status da plataforma:
+  // o recorte agora é canônico e vale igual para qualquer adapter.
+  const scope = (query.statusMode || 'liquido') as SalesScope
+  if (!['bruto', 'liquido', 'todos'].includes(scope)) {
     ctx.status = 400
-    ctx.body = { error: `statusMode inválido: ${statusMode}` }
+    ctx.body = { error: `statusMode inválido: ${scope}` }
     return null
   }
 
@@ -58,20 +68,21 @@ function parseParams(ctx: AppContext): ReportParams | null {
     return null
   }
 
-  const options: FetchOptions = {
-    statusMode,
-    customStatuses: query.customStatuses ? query.customStatuses.split(',') : undefined,
-    timezone: 'America/Sao_Paulo',
-  }
-
-  return { start, end, grain, options }
+  return { range: { start, end }, grain, scope, timezone: DEFAULT_TIMEZONE }
 }
 
-/** Busca única + recorte de status — o conjunto que todos os relatórios usam. */
-async function fetchScoped(ctx: AppContext, params: ReportParams): Promise<OrderSummary[]> {
-  const http = ctx.clients.oms.asHttpClient()
-  const raw = await fetchOrdersInRange(http, params.start, params.end, params.options)
-  return filterByStatusMode(raw, params.options)
+/** O adapter da plataforma. Única linha que amarra o handler à VTEX. */
+function adapterFor(ctx: AppContext): PlatformAdapter {
+  return new VtexAdapter(ctx.clients.oms)
+}
+
+/** Busca única + recorte — o conjunto que todos os relatórios reusam. */
+async function fetchScoped(
+  ctx: AppContext,
+  params: ReportParams
+): Promise<CanonicalOrder[]> {
+  const orders = await adapterFor(ctx).fetchOrders(params.range)
+  return filterByScope(orders, params.scope)
 }
 
 export async function salesByPeriodHandler(ctx: AppContext) {
@@ -80,7 +91,7 @@ export async function salesByPeriodHandler(ctx: AppContext) {
 
   const scoped = await fetchScoped(ctx, params)
   ctx.status = 200
-  ctx.body = salesByPeriod(scoped, params.grain, params.options.timezone)
+  ctx.body = salesByPeriod(scoped, params.grain, params.timezone)
 }
 
 export async function newVsReturningHandler(ctx: AppContext) {
@@ -99,7 +110,7 @@ export async function topProductsHandler(ctx: AppContext) {
   const scoped = await fetchScoped(ctx, params)
   if (overEnrichCap(ctx, scoped)) return
 
-  const withItems = await enrichWithItems(ctx.clients.oms.asHttpClient(), scoped, params.options)
+  const withItems = await adapterFor(ctx).enrichWithItems(scoped)
   ctx.status = 200
   ctx.body = { produtos: topProductsABC(withItems), totalPedidos: scoped.length }
 }
@@ -111,16 +122,16 @@ export async function promotionsHandler(ctx: AppContext) {
   const scoped = await fetchScoped(ctx, params)
   if (overEnrichCap(ctx, scoped)) return
 
-  const withItems = await enrichWithItems(ctx.clients.oms.asHttpClient(), scoped, params.options)
+  const withItems = await adapterFor(ctx).enrichWithItems(scoped)
   ctx.status = 200
   ctx.body = { ...promoEffectiveness(withItems), pedidosAnalisados: scoped.length }
 }
 
 /**
- * Responde 200 com um aviso estruturado quando o período tem pedidos demais
- * pra enriquecer com segurança. A UI mostra a mensagem e sugere período menor.
+ * Responde 200 com aviso estruturado quando o período tem pedidos demais para
+ * enriquecer com segurança. A UI mostra a mensagem e sugere período menor.
  */
-function overEnrichCap(ctx: AppContext, scoped: OrderSummary[]): boolean {
+function overEnrichCap(ctx: AppContext, scoped: CanonicalOrder[]): boolean {
   if (scoped.length <= ENRICH_CAP) return false
   ctx.status = 200
   ctx.body = {

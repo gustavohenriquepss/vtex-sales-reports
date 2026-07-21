@@ -15,10 +15,16 @@ export async function resolve(specifier, context, next) {
   try {
     return await next(specifier, context)
   } catch (err) {
-    const semExtensao = specifier.startsWith('.') && !/\.[cm]?[jt]s$/.test(specifier)
-    if (semExtensao) {
-      return next(specifier + '.ts', context)
+    const relativoSemExtensao =
+      specifier.startsWith('.') && !/\.[cm]?[jt]s$/.test(specifier)
+    if (!relativoSemExtensao) throw err
+
+    try {
+      // arquivo:    './core/money'   -> './core/money.ts'
+      return await next(specifier + '.ts', context)
+    } catch {
+      // diretório:  './core'         -> './core/index.ts'
+      return next(specifier + '/index.ts', context)
     }
-    throw err
   }
 }

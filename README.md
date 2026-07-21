@@ -84,21 +84,54 @@ recurso **OMS - View order** (presente nos perfis *OMS - Full access* e
 
 ## Arquitetura
 
+O backend é **ports & adapters**: a lógica de relatórios não conhece VTEX, e a
+VTEX entra por uma porta bem definida.
+
 ```
 manifest.json          # 4 builders: admin, react, node, messages
 ├── admin/             # entrada no menu + rota /admin/app/sales-reports
 ├── react/             # UI com vtex.styleguide (Tabs, Table, DatePicker…)
-├── node/              # serviço: OMS API → agregação → JSON pré-mastigado
-│   ├── ordersDataLayer.ts   # busca paginada c/ fatiamento do teto de 3.000
-│   ├── reports.ts           # as 4 agregações (lógica pura, testada)
-│   ├── clients/oms.ts       # JanusClient autenticado
+├── node/
+│   ├── core/                # ── PLATAFORMA-AGNÓSTICO ──────────────────
+│   │   ├── types.ts         # modelo canônico de pedido (a fronteira)
+│   │   ├── adapter.ts       # interface PlatformAdapter (a porta)
+│   │   ├── reports.ts       # as 4 agregações
+│   │   ├── scope.ts         # recorte bruto/líquido/todos
+│   │   ├── money.ts         # unidades mínimas inteiras
+│   │   └── time.ts          # truncamento por fuso
+│   ├── adapters/vtex/       # ── ESPECÍFICO DA VTEX ────────────────────
+│   │   ├── mapper.ts        # formato cru da OMS → canônico
+│   │   ├── orders.ts        # paginação + fatiamento do teto de 3.000
+│   │   └── http.ts          # seam de transporte (IO ou standalone)
+│   ├── clients/oms.ts       # transporte no runtime IO (JanusClient)
 │   └── middlewares/         # auth guard + handlers das 4 rotas
 └── messages/          # i18n pt/en
 ```
 
+**Nada em `core/` importa VTEX.** A única forma de entrar é pelo modelo
+canônico, alimentado por um `PlatformAdapter`. Consequências práticas:
+
+- Suportar outra plataforma (Shopify, Nuvemshop, Tray, WooCommerce) é escrever
+  um adapter novo — os relatórios, o recorte e os testes não mudam.
+- Rodar isto como **serviço standalone** em vez de app IO é trocar
+  `clients/oms.ts` (transporte com sessão do Admin) por um cliente com
+  appKey/appToken. O adapter e o core seguem intactos.
+- `core/` é o candidato natural a virar pacote próprio. Hoje mora dentro de
+  `node/` porque o builder da VTEX IO processa a própria pasta e não alcançaria
+  um diretório irmão na raiz.
+
 O fluxo por requisição: busca os pedidos do período **uma vez**, aplica o
-recorte de status **uma vez**, e agrega. Relatórios de item (ABC, promoções)
-enriquecem via Get Order com concorrência 4 para respeitar rate limits.
+recorte **uma vez**, e agrega. Relatórios de item (ABC, promoções) enriquecem
+via Get Order com concorrência baixa para respeitar rate limits.
+
+### Duas invariantes que o modelo canônico protege
+
+1. **Dinheiro soma em unidade mínima inteira** e só vira decimal na resposta —
+   nunca acumula erro de float. Adapters de plataformas que mandam string
+   decimal (`"149.90"`) convertem na entrada, via `parseDecimalToMinor`.
+2. **Status desconhecido é mapeado para `paid`.** O recorte é por exclusão, então
+   um status customizado do workflow da loja nunca some silenciosamente do
+   relatório.
 
 ### Rotas do serviço
 

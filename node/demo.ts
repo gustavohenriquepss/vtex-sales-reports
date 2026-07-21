@@ -1,27 +1,29 @@
 /**
- * demo.ts — roda o motor de relatórios sobre pedidos SINTÉTICOS, sem VTEX.
+ * demo.ts — roda o pipeline inteiro sobre pedidos SINTÉTICOS, sem VTEX.
  *
- * O app completo precisa de um workspace VTEX (o builder não tem servidor
- * local). Mas a lógica de agregação — data layer + os 4 relatórios — é pura e
- * roda em qualquer Node. Este script alimenta o pipeline com pedidos fictícios
- * e imprime os quatro relatórios, exatamente como o backend responderia.
+ * Começa no formato CRU da Orders API da VTEX, passa pelo adapter (tradução
+ * para o modelo canônico) e termina nos 4 relatórios do core. É o caminho real
+ * de produção, trocando só o transporte HTTP por dados em memória.
  *
  *   node --import ./register-ts.mjs demo.ts
  */
-import { type OrderSummary, filterByStatusMode } from './ordersDataLayer'
+import { mapVtexOrder } from './adapters/vtex'
+import { type VtexOrderSummary } from './adapters/vtex'
 import {
+  filterByScope,
   newVsReturning,
   promoEffectiveness,
   salesByPeriod,
   topProductsABC,
-} from './reports'
+  toMajor,
+} from './core'
 
 // ----------------------------------------------------------------------------
-// Pedidos sintéticos (valores EM CENTAVOS, como a Orders API entrega).
-// Exercita: virada de dia em BRT, mix de status, pagamentos/sellers,
+// Pedidos no formato CRU da VTEX (valores em CENTAVOS, status do workflow VTEX).
+// Exercita: virada de dia em BRT, mix de status (inclusive um CUSTOMIZADO),
 // agrupamento por productId (P e M) e desconto listPrice vs price.
 // ----------------------------------------------------------------------------
-const orders: OrderSummary[] = [
+const rawOrders: VtexOrderSummary[] = [
   {
     orderId: 'o1',
     creationDate: '2026-01-15T12:00:00Z', // 09h BRT -> dia 15
@@ -49,7 +51,7 @@ const orders: OrderSummary[] = [
   {
     orderId: 'o3',
     creationDate: '2026-01-16T12:00:00Z', // 09h BRT -> dia 16
-    status: 'invoiced',
+    status: 'aguardando-conferencia-fiscal', // STATUS CUSTOMIZADO da loja
     value: 40000,
     paymentNames: 'Visa',
     sellerNames: ['seller-parceiro'],
@@ -62,7 +64,7 @@ const orders: OrderSummary[] = [
   {
     orderId: 'o4',
     creationDate: '2026-01-16T15:00:00Z',
-    status: 'canceled', // some no recorte líquido
+    status: 'canceled',
     value: 99900,
     paymentNames: 'Boleto',
     sellerNames: ['loja-principal'],
@@ -72,7 +74,7 @@ const orders: OrderSummary[] = [
   {
     orderId: 'o5',
     creationDate: '2026-01-16T16:00:00Z',
-    status: 'payment-pending', // some em bruto e em líquido
+    status: 'payment-pending',
     value: 12300,
     paymentNames: 'Pix',
     sellerNames: ['loja-principal'],
@@ -82,54 +84,56 @@ const orders: OrderSummary[] = [
 ]
 
 // ----------------------------------------------------------------------------
-// Pipeline (idêntico ao dos handlers): recorta por status, depois agrega.
+// Pipeline: adapter traduz -> core recorta -> core agrega.
 // ----------------------------------------------------------------------------
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const line = (s: string) => console.log(s)
-const rule = () => line('─'.repeat(64))
+const rule = () => line('─'.repeat(70))
 
-line('\n═══ ENTRADA ═══')
-line(`${orders.length} pedidos sintéticos (2 invoiced válidos + 1 invoiced + 1 canceled + 1 pending)`)
+line('\n═══ 1. ADAPTER: formato cru da VTEX -> modelo canônico ═══')
+const orders = rawOrders.map(mapVtexOrder)
+for (const o of orders) {
+  line(`  ${o.orderId}  ${String(o.rawStatus).padEnd(32)} -> ${o.status.padEnd(9)} ${brl(toMajor(o.totalMinor))}`)
+}
+line('  ^ note: o status customizado da loja virou "paid" — o mapeamento é por')
+line('    EXCLUSÃO, então nenhum pedido some do relatório por status desconhecido.')
 
-const scoped = filterByStatusMode(orders, { statusMode: 'liquido' })
-line(`\nRecorte "líquido" -> ${scoped.length} pedidos (removidos: canceled o4, pending o5)`)
+line('')
+line('═══ 2. CORE: recorte de vendas ═══')
+const scoped = filterByScope(orders, 'liquido')
+line(`  Recorte "líquido": ${orders.length} -> ${scoped.length} pedidos (fora: canceled o4, pending o5)`)
 
 rule()
-line('1) VENDAS POR PERÍODO  (grão: dia, fuso America/Sao_Paulo)')
+line('3) VENDAS POR PERÍODO  (grão: dia, fuso America/Sao_Paulo)')
 rule()
 const vendas = salesByPeriod(scoped, 'day')
-line(`Faturamento total: ${brl(vendas.totalFaturamento)}  |  Pedidos: ${vendas.totalPedidos}  |  Ticket médio: ${brl(vendas.ticketMedioGeral)}`)
-line('Por dia:')
+line(`Faturamento: ${brl(vendas.totalFaturamento)}  |  Pedidos: ${vendas.totalPedidos}  |  Ticket médio: ${brl(vendas.ticketMedioGeral)}`)
 for (const l of vendas.linhas) {
   line(`  ${l.bucket}   ${brl(l.faturamento).padStart(12)}   ${l.pedidos} ped   ticket ${brl(l.ticketMedio)}`)
 }
-line('  ^ note: o pedido o2 (01h UTC do dia 16) caiu no dia 15 — virada de fuso BRT')
-line('Por pagamento:')
-for (const p of vendas.porPagamento) line(`  ${p.metodo.padEnd(10)} ${brl(p.faturamento)}  (${p.pedidos})`)
-line('Por seller:')
-for (const s of vendas.porSeller) line(`  ${s.seller.padEnd(16)} ${brl(s.faturamento)}  (${s.pedidos})`)
+line('  ^ note: o2 (01h UTC do dia 16) caiu no dia 15 — virada de fuso BRT')
+line('Por pagamento: ' + vendas.porPagamento.map((p) => `${p.metodo} ${brl(p.faturamento)}`).join('  |  '))
+line('Por seller:    ' + vendas.porSeller.map((s) => `${s.seller} ${brl(s.faturamento)}`).join('  |  '))
 
 rule()
-line('2) TOP PRODUTOS + CURVA ABC  (agrupado por productId)')
+line('4) TOP PRODUTOS + CURVA ABC  (agrupado por productId)')
 rule()
-const abc = topProductsABC(scoped)
-for (const p of abc) {
+for (const p of topProductsABC(scoped)) {
   line(`  [${p.classe}] ${p.nome.padEnd(16)} ${brl(p.receita).padStart(12)}  qtd ${p.quantidade}  em ${p.pedidos} ped  (acum ${p.percentualAcumulado}%)`)
 }
 line('  ^ note: camiseta P (o1) + M (o3) somadas numa linha só, por productId')
 
 rule()
-line('3) NOVOS vs. RECORRENTES')
+line('5) NOVOS vs. RECORRENTES')
 rule()
 const clientes = newVsReturning(scoped)
-line(`  Novos: ${clientes.novos}  |  Recorrentes: ${clientes.recorrentes}  |  Taxa de recompra: ${clientes.taxaRecompra}%`)
-line(`  (Ana comprou em o1 e o2 -> recorrente; Bruno -> novo)`)
+line(`  Novos: ${clientes.novos}  |  Recorrentes: ${clientes.recorrentes}  |  Recompra: ${clientes.taxaRecompra}%`)
 line(`  aviso: ${clientes.aviso}`)
 
 rule()
-line('4) EFETIVIDADE DE PROMOÇÕES')
+line('6) EFETIVIDADE DE PROMOÇÕES')
 rule()
 const promo = promoEffectiveness(scoped)
-line(`  Receita bruta (de): ${brl(promo.receitaBrutaSemDesconto)}  |  Líquida (por): ${brl(promo.receitaLiquida)}`)
-line(`  Desconto total: ${brl(promo.descontoTotal)}  |  Desconto médio: ${promo.percentualDescontoMedio}%  |  Pedidos c/ desconto: ${promo.pedidosComDesconto}`)
+line(`  Bruta (de): ${brl(promo.receitaBrutaSemDesconto)}  |  Líquida (por): ${brl(promo.receitaLiquida)}`)
+line(`  Desconto: ${brl(promo.descontoTotal)}  |  Médio: ${promo.percentualDescontoMedio}%  |  Pedidos c/ desconto: ${promo.pedidosComDesconto}`)
 line('')

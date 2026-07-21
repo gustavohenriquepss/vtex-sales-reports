@@ -1,34 +1,43 @@
 /**
- * Testes dos 4 relatórios (reports.ts) — agregação pura, sem rede.
+ * Testes dos 4 relatórios canônicos (core/reports.ts) — agregação pura, sem rede.
  * Runner: nativo do Node (`node:test` + `node:assert`), sem dependências.
  * Todos os dados são sintéticos (emails @example.com, ids fictícios).
+ *
+ * Porte da cobertura de `__tests__/reports.test.ts` para o modelo canônico:
+ * dinheiro em unidade mínima inteira, `createdAt`/`totalMinor`/`customerEmail`.
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { type OrderItem, type OrderSummary } from '../ordersDataLayer'
+import { type CanonicalItem, type CanonicalOrder } from '../../core/types'
 import {
   newVsReturning,
   promoEffectiveness,
   salesByPeriod,
   topProductsABC,
-} from '../reports'
+} from '../../core/reports'
 
-function makeOrder(partial: Partial<OrderSummary> & { orderId: string }): OrderSummary {
+function makeOrder(
+  partial: Partial<CanonicalOrder> & { orderId: string }
+): CanonicalOrder {
   return {
-    creationDate: '2026-01-15T12:00:00.000Z',
-    status: 'invoiced',
-    value: 10000,
+    createdAt: '2026-01-15T12:00:00.000Z',
+    status: 'paid',
+    rawStatus: 'invoiced',
+    totalMinor: 10000,
+    currency: 'BRL',
     ...partial,
   }
 }
 
-function makeItem(partial: Partial<OrderItem> & { productId: string }): OrderItem {
+function makeItem(
+  partial: Partial<CanonicalItem> & { productId: string }
+): CanonicalItem {
   return {
-    id: `sku-${partial.productId}`,
+    skuId: `sku-${partial.productId}`,
     name: `Produto ${partial.productId}`,
     quantity: 1,
-    price: 10000,
+    unitPaidMinor: 10000,
     ...partial,
   }
 }
@@ -38,28 +47,28 @@ function makeItem(partial: Partial<OrderItem> & { productId: string }): OrderIte
 // ============================================================================
 
 describe('salesByPeriod', () => {
-  // valores em CENTAVOS, como a API manda
-  const orders: OrderSummary[] = [
+  // valores em CENTAVOS (unidade mínima), como no modelo canônico
+  const orders: CanonicalOrder[] = [
     makeOrder({
       orderId: 'o1',
-      value: 14990, // R$ 149,90
-      creationDate: '2026-01-15T12:00:00Z', // 09h BRT -> dia 15
-      paymentNames: 'Visa',
-      sellerNames: ['loja-principal'],
+      totalMinor: 14990, // R$ 149,90
+      createdAt: '2026-01-15T12:00:00Z', // 09h BRT -> dia 15
+      paymentMethod: 'Visa',
+      sellerName: 'loja-principal',
     }),
     makeOrder({
       orderId: 'o2',
-      value: 5010, // R$ 50,10
-      creationDate: '2026-01-16T01:00:00Z', // 22h BRT do dia 15 -> conta no dia 15!
-      paymentNames: 'Pix',
-      sellerNames: ['loja-principal'],
+      totalMinor: 5010, // R$ 50,10
+      createdAt: '2026-01-16T01:00:00Z', // 22h BRT do dia 15 -> conta no dia 15!
+      paymentMethod: 'Pix',
+      sellerName: 'loja-principal',
     }),
     makeOrder({
       orderId: 'o3',
-      value: 10000, // R$ 100,00
-      creationDate: '2026-01-16T12:00:00Z', // 09h BRT -> dia 16
-      paymentNames: 'Visa',
-      sellerNames: ['seller-parceiro'],
+      totalMinor: 10000, // R$ 100,00
+      createdAt: '2026-01-16T12:00:00Z', // 09h BRT -> dia 16
+      paymentMethod: 'Visa',
+      sellerName: 'seller-parceiro',
     }),
   ]
 
@@ -81,18 +90,57 @@ describe('salesByPeriod', () => {
     ])
   })
 
-  test('agrega por paymentNames (ordenado por faturamento desc)', () => {
+  test('agrega por paymentMethod (ordenado por faturamento desc)', () => {
     assert.deepEqual(report.porPagamento, [
       { metodo: 'Visa', faturamento: 249.9, pedidos: 2 },
       { metodo: 'Pix', faturamento: 50.1, pedidos: 1 },
     ])
   })
 
-  test('agrega por sellerNames (ordenado por faturamento desc)', () => {
+  test('agrega por sellerName (ordenado por faturamento desc)', () => {
     assert.deepEqual(report.porSeller, [
       { seller: 'loja-principal', faturamento: 200, pedidos: 2 },
       { seller: 'seller-parceiro', faturamento: 100, pedidos: 1 },
     ])
+  })
+
+  test('pedido sem sellerName cai no rótulo "—"', () => {
+    const semSeller = salesByPeriod(
+      [makeOrder({ orderId: 'x1', totalMinor: 2500 })],
+      'day'
+    )
+    assert.deepEqual(semSeller.porSeller, [
+      { seller: '—', faturamento: 25, pedidos: 1 },
+    ])
+  })
+
+  test('pedido sem paymentMethod não entra em porPagamento', () => {
+    const semPgto = salesByPeriod(
+      [makeOrder({ orderId: 'x2', totalMinor: 2500 })],
+      'day'
+    )
+    assert.deepEqual(semPgto.porPagamento, [])
+  })
+
+  test('grão semanal e mensal usam bucketKey de core/time', () => {
+    const mensal = salesByPeriod(orders, 'month')
+    assert.deepEqual(mensal.linhas.map((l) => l.bucket), ['2026-01'])
+
+    const semanal = salesByPeriod(orders, 'week')
+    assert.deepEqual(semanal.linhas.map((l) => l.bucket), ['2026-W03'])
+  })
+
+  test('soma em inteiro não acumula erro de float (3 × 10,10 = 30,30)', () => {
+    const centavos = salesByPeriod(
+      [
+        makeOrder({ orderId: 'c1', totalMinor: 1010 }),
+        makeOrder({ orderId: 'c2', totalMinor: 1010 }),
+        makeOrder({ orderId: 'c3', totalMinor: 1010 }),
+      ],
+      'day'
+    )
+    assert.equal(centavos.totalFaturamento, 30.3)
+    assert.equal(centavos.ticketMedioGeral, 10.1)
   })
 
   test('conjunto vazio não explode e zera tudo', () => {
@@ -101,6 +149,8 @@ describe('salesByPeriod', () => {
     assert.equal(empty.totalPedidos, 0)
     assert.equal(empty.ticketMedioGeral, 0)
     assert.deepEqual(empty.linhas, [])
+    assert.deepEqual(empty.porPagamento, [])
+    assert.deepEqual(empty.porSeller, [])
   })
 })
 
@@ -110,25 +160,25 @@ describe('salesByPeriod', () => {
 
 describe('topProductsABC', () => {
   // Receita total: R$ 1.000
-  //   prod-camiseta: R$ 800 (80%)  -> classe A  (em DOIS skus: tamanhos P e M)
+  //   prod-camiseta: R$ 800 (80%)      -> classe A (em DOIS skus: tamanhos P e M)
   //   prod-calca:    R$ 150 (95% acum) -> classe B
-  //   prod-meia:     R$ 50  (100% acum) -> classe C
-  const orders: OrderSummary[] = [
+  //   prod-meia:     R$ 50  (100% acum)-> classe C
+  const orders: CanonicalOrder[] = [
     makeOrder({
       orderId: 'o1',
       items: [
         makeItem({
-          id: 'sku-camiseta-P',
+          skuId: 'sku-camiseta-P',
           productId: 'prod-camiseta',
           name: 'Camiseta Básica',
-          price: 40000, // R$ 400
+          unitPaidMinor: 40000, // R$ 400
           quantity: 1,
         }),
         makeItem({
-          id: 'sku-calca-42',
+          skuId: 'sku-calca-42',
           productId: 'prod-calca',
           name: 'Calça Jeans',
-          price: 7500, // R$ 75
+          unitPaidMinor: 7500, // R$ 75
           quantity: 2, // R$ 150
         }),
       ],
@@ -137,17 +187,17 @@ describe('topProductsABC', () => {
       orderId: 'o2',
       items: [
         makeItem({
-          id: 'sku-camiseta-M', // sku DIFERENTE, MESMO productId
+          skuId: 'sku-camiseta-M', // sku DIFERENTE, MESMO productId
           productId: 'prod-camiseta',
           name: 'Camiseta Básica',
-          price: 40000, // R$ 400
+          unitPaidMinor: 40000, // R$ 400
           quantity: 1,
         }),
         makeItem({
-          id: 'sku-meia-unica',
+          skuId: 'sku-meia-unica',
           productId: 'prod-meia',
           name: 'Meia Esportiva',
-          price: 2500, // R$ 25
+          unitPaidMinor: 2500, // R$ 25
           quantity: 2, // R$ 50
         }),
       ],
@@ -159,12 +209,13 @@ describe('topProductsABC', () => {
   test('agrega dois skus (P e M) do MESMO productId numa linha só', () => {
     assert.equal(rows.length, 3)
     const camiseta = rows.find((r) => r.productId === 'prod-camiseta')!
-    assert.equal(camiseta.receita, 800) // 40000*1/100 + 40000*1/100
+    assert.equal(camiseta.receita, 800) // (40000*1 + 40000*1) / 100
     assert.equal(camiseta.quantidade, 2)
     assert.equal(camiseta.pedidos, 2) // apareceu em o1 e o2
+    assert.equal(camiseta.nome, 'Camiseta Básica')
   })
 
-  test('receita = price × quantity ÷ 100', () => {
+  test('receita = unitPaidMinor × quantity ÷ 100', () => {
     const calca = rows.find((r) => r.productId === 'prod-calca')!
     assert.equal(calca.receita, 150) // 7500 * 2 / 100
     const meia = rows.find((r) => r.productId === 'prod-meia')!
@@ -193,6 +244,11 @@ describe('topProductsABC', () => {
     assert.deepEqual(rows.map((r) => r.classe), ['A', 'B', 'C'])
   })
 
+  test('pedido sem items é ignorado', () => {
+    const semItens = topProductsABC([makeOrder({ orderId: 'sem-itens' })])
+    assert.deepEqual(semItens, [])
+  })
+
   test('sem pedidos retorna []', () => {
     assert.deepEqual(topProductsABC([]), [])
   })
@@ -203,16 +259,13 @@ describe('topProductsABC', () => {
 // ============================================================================
 
 describe('newVsReturning', () => {
-  const orders: OrderSummary[] = [
+  const orders: CanonicalOrder[] = [
     // cliente1: 2 pedidos -> recorrente
-    makeOrder({ orderId: 'o1', clientEmail: 'cliente1@example.com' }),
-    makeOrder({ orderId: 'o2', clientEmail: 'cliente1@example.com' }),
+    makeOrder({ orderId: 'o1', customerEmail: 'cliente1@example.com' }),
+    makeOrder({ orderId: 'o2', customerEmail: 'cliente1@example.com' }),
     // cliente2 e cliente3: 1 pedido cada -> novos
-    makeOrder({ orderId: 'o3', clientEmail: 'cliente2@example.com' }),
-    makeOrder({
-      orderId: 'o4',
-      clientProfileData: { email: 'cliente3@example.com' },
-    }),
+    makeOrder({ orderId: 'o3', customerEmail: 'cliente2@example.com' }),
+    makeOrder({ orderId: 'o4', customerEmail: 'cliente3@example.com' }),
     // pedido SEM email: ignorado na classificação
     makeOrder({ orderId: 'o5' }),
   ]
@@ -238,6 +291,16 @@ describe('newVsReturning', () => {
     assert.equal(empty.recorrentes, 0)
     assert.equal(empty.taxaRecompra, 0)
   })
+
+  test('todos os pedidos sem email: nada classificado', () => {
+    const anon = newVsReturning([
+      makeOrder({ orderId: 'a1' }),
+      makeOrder({ orderId: 'a2' }),
+    ])
+    assert.equal(anon.novos, 0)
+    assert.equal(anon.recorrentes, 0)
+    assert.equal(anon.taxaRecompra, 0)
+  })
 })
 
 // ============================================================================
@@ -245,26 +308,26 @@ describe('newVsReturning', () => {
 // ============================================================================
 
 describe('promoEffectiveness', () => {
-  const orders: OrderSummary[] = [
+  const orders: CanonicalOrder[] = [
     // pedido COM desconto: (20000-15000)*2/100 = R$ 100 de desconto
     makeOrder({
       orderId: 'o1',
       items: [
         makeItem({
           productId: 'prod-a',
-          listPrice: 20000, // "de" R$ 200
-          price: 15000, // "por" R$ 150
+          unitListMinor: 20000, // "de" R$ 200
+          unitPaidMinor: 15000, // "por" R$ 150
           quantity: 2,
         }),
       ],
     }),
-    // pedido SEM listPrice: conta como sem desconto
+    // pedido SEM unitListMinor: conta como sem desconto
     makeOrder({
       orderId: 'o2',
       items: [
         makeItem({
           productId: 'prod-b',
-          price: 10000, // R$ 100, sem listPrice
+          unitPaidMinor: 10000, // R$ 100, sem preço "de"
           quantity: 1,
         }),
       ],
@@ -273,14 +336,14 @@ describe('promoEffectiveness', () => {
 
   const report = promoEffectiveness(orders)
 
-  test('desconto correto: (listPrice − price) × qty ÷ 100', () => {
+  test('desconto correto: (unitListMinor − unitPaidMinor) × qty ÷ 100', () => {
     assert.equal(report.descontoTotal, 100)
   })
 
-  test('receita bruta soma listPrice (ou price quando ausente); líquida soma price', () => {
-    // bruta: 20000*2/100 + 10000*1/100 = 400 + 100 = 500
+  test('receita bruta soma o preço "de" (ou o pago quando ausente); líquida soma o pago', () => {
+    // bruta: (20000*2 + 10000*1) / 100 = 400 + 100 = 500
     assert.equal(report.receitaBrutaSemDesconto, 500)
-    // líquida: 15000*2/100 + 10000*1/100 = 300 + 100 = 400
+    // líquida: (15000*2 + 10000*1) / 100 = 300 + 100 = 400
     assert.equal(report.receitaLiquida, 400)
   })
 
@@ -292,18 +355,27 @@ describe('promoEffectiveness', () => {
     assert.equal(report.percentualDescontoMedio, 20)
   })
 
-  test('item com listPrice igual ao price não conta como desconto', () => {
+  test('item com unitListMinor igual ao pago não conta como desconto', () => {
     const semPromo = promoEffectiveness([
       makeOrder({
         orderId: 'o9',
         items: [
-          makeItem({ productId: 'prod-c', listPrice: 9990, price: 9990, quantity: 3 }),
+          makeItem({
+            productId: 'prod-c',
+            unitListMinor: 9990,
+            unitPaidMinor: 9990,
+            quantity: 3,
+          }),
         ],
       }),
     ])
     assert.equal(semPromo.pedidosComDesconto, 0)
     assert.equal(semPromo.descontoTotal, 0)
     assert.equal(semPromo.percentualDescontoMedio, 0)
+  })
+
+  test('observacao explica que não atribui desconto a promoções individuais', () => {
+    assert.ok(report.observacao.includes('promoções individuais'))
   })
 
   test('sem pedidos: zera tudo sem divisão por zero', () => {
